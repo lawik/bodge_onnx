@@ -1,38 +1,35 @@
-defmodule OnnxRuntime.MixProject do
+defmodule BodgeOnnx.MixProject do
   use Mix.Project
 
+  @app :bodge_onnx
   @version "0.1.0"
-  @onnxruntime_version "1.30.0"
-  @github_repo System.get_env("GITHUB_REPOSITORY") || "fishtreesugar/onnxruntime-elixir"
-  @github_url System.get_env("ONNXRUNTIME_ELIXIR_GITHUB_URL") ||
-                "https://github.com/#{@github_repo}"
-  @precompile_url System.get_env("ONNXRUNTIME_PRECOMPILE_URL") ||
-                    "#{@github_url}/releases/download/v#{@version}/@{artefact_filename}"
+  @source_url "https://github.com/lawik/bodge_onnx"
 
   def project do
     [
-      app: :onnxruntime,
+      app: @app,
       version: @version,
       elixir: "~> 1.15",
       start_permanent: Mix.env() == :prod,
+      elixirc_paths: elixirc_paths(Mix.env()),
       compilers: [:elixir_make] ++ Mix.compilers(),
       make_clean: ["clean"],
       make_env: &make_env/0,
       make_precompiler: {:nif, CCPrecompiler},
-      make_precompiler_url: @precompile_url,
-      make_precompiler_filename: "onnxruntime",
-      make_precompiler_priv_paths: ["onnxruntime.*", "libonnxruntime*"],
-      make_precompiler_nif_versions: [
-        versions: ["2.16", "2.17", "2.18"]
-      ],
-      name: "OnnxRuntime",
-      description: "Elixir bindings for Microsoft ONNX Runtime",
-      source_url: @github_url,
-      homepage_url: @github_url,
+      make_force_build: force_build?(),
+      make_precompiler_url: "#{@source_url}/releases/download/v#{@version}/@{artefact_filename}",
+      make_precompiler_filename: "bodge_onnx",
+      make_precompiler_priv_paths: ["bodge_onnx.so", "libonnxruntime*"],
+      make_precompiler_nif_versions: [versions: ["2.17"]],
+      cc_precompiler: cc_precompiler(),
+      name: "BodgeOnnx",
+      description:
+        "ONNX Runtime bindings for Nx, with precompiled builds for Nerves targets. " <>
+          "A fork of onnxruntime.",
+      source_url: @source_url,
       docs: docs(),
       package: package(),
-      deps: deps(),
-      cc_precompiler: cc_precompiler()
+      deps: deps()
     ]
   end
 
@@ -42,17 +39,32 @@ defmodule OnnxRuntime.MixProject do
     ]
   end
 
-  defp make_env do
-    %{
-      "FINE_INCLUDE_DIR" => Fine.include_dir(),
-      "ONNXRUNTIME_VERSION" => @onnxruntime_version
-    }
+  defp elixirc_paths(:test), do: ["lib", "test/support"]
+  defp elixirc_paths(_env), do: ["lib"]
+
+  # A checkout has no checksum.exs, so it has no precompiled build to fetch.
+  defp force_build? do
+    System.get_env("BODGE_ONNX_BUILD") in ["1", "true"] or
+      not File.exists?(Path.join(__DIR__, "checksum.exs"))
   end
 
+  defp make_env do
+    %{"FINE_INCLUDE_DIR" => Fine.include_dir()}
+  end
+
+  # The targets that have a precompiled build. Each archive holds the NIF and
+  # the ONNX Runtime library it loads. aarch64-linux-gnu covers the 64-bit
+  # Nerves systems.
+  #
+  # Do not set :only_listed_targets. It makes every other target skip the
+  # build, which gives a package without a NIF instead of one built from source.
   defp cc_precompiler do
     [
-      only_listed_targets: true,
       compilers: %{
+        {:unix, :linux} => %{
+          "x86_64-linux-gnu" => "x86_64-linux-gnu-",
+          "aarch64-linux-gnu" => "aarch64-linux-gnu-"
+        },
         {:unix, :darwin} => %{
           "aarch64-apple-darwin" => {
             "gcc",
@@ -60,10 +72,6 @@ defmodule OnnxRuntime.MixProject do
             "<%= cc %> -arch arm64",
             "<%= cxx %> -arch arm64"
           }
-        },
-        {:unix, :linux} => %{
-          "x86_64-linux-gnu" => "x86_64-linux-gnu-",
-          "aarch64-linux-gnu" => "aarch64-linux-gnu-"
         }
       }
     ]
@@ -71,7 +79,7 @@ defmodule OnnxRuntime.MixProject do
 
   defp deps do
     [
-      {:nx, "~> 0.12 or ~> 1.0"},
+      {:nx, "~> 0.9 or ~> 1.0"},
       {:fine, "~> 0.1.6", runtime: false},
       {:elixir_make, "~> 0.10", runtime: false},
       {:cc_precompiler, "~> 0.1.6", runtime: false},
@@ -82,19 +90,23 @@ defmodule OnnxRuntime.MixProject do
   defp docs do
     [
       main: "readme",
-      extras: ["README.md"],
+      extras: ["README.md", "CHANGELOG.md"],
       source_ref: "v#{@version}"
     ]
   end
 
   defp package do
     [
+      # MIT, inherited from onnxruntime-elixir (fishtreesugar).
       licenses: ["MIT"],
       links: %{
-        "GitHub" => @github_url,
+        "GitHub" => @source_url,
+        "Upstream (onnxruntime-elixir)" => "https://github.com/fishtreesugar/onnxruntime-elixir",
         "ONNX Runtime" => "https://github.com/microsoft/onnxruntime"
       },
-      files: ~w(.formatter.exs README.md LICENSE Makefile mix.exs lib c_src scripts checksum.exs)
+      files:
+        ~w(.formatter.exs README.md CHANGELOG.md LICENSE Makefile mix.exs lib c_src scripts/fetch_onnxruntime.sh
+           scripts/onnxruntime.sha256 checksum.exs)
     ]
   end
 end

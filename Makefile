@@ -1,63 +1,61 @@
+# Builds the NIF and puts the ONNX Runtime library it loads next to it.
+#
+# The NIF needs only the ONNX Runtime headers, which are in c_src/onnxruntime.
+# It opens the library at run time, so the two are independent:
+#
+#   ORT_INCLUDE_DIR      headers to build against instead of the bundled ones
+#   ORT_LIB_DIR          directory to copy libonnxruntime from instead of
+#                        downloading it
+#   BODGE_ONNX_NO_LIBRARY=1   put no library in priv (set :library at run time)
+
 PRIV_DIR := $(MIX_APP_PATH)/priv
-NIF_NAME := onnxruntime
-NIF_PATH := $(PRIV_DIR)/$(NIF_NAME).so
+NIF_PATH := $(PRIV_DIR)/bodge_onnx.so
 C_SRC := $(shell pwd)/c_src
-VENDOR_DIR := $(shell pwd)/vendor/onnxruntime
-ONNXRUNTIME_VERSION ?= 1.30.0
-ORT_TARGET ?= $(if $(CC_PRECOMPILER_CURRENT_TARGET),$(CC_PRECOMPILER_CURRENT_TARGET),$(shell uname -s | tr '[:upper:]' '[:lower:]')-$(shell uname -m))
+ONNXRUNTIME_VERSION ?= 1.32.0
+ORT_INCLUDE_DIR ?= $(C_SRC)/onnxruntime
+ORT_MACHINE := $(shell $(CXX) -dumpmachine)
 
-CPPFLAGS += -shared -fPIC -fvisibility=hidden -std=c++17 -Wall -Wextra
-CPPFLAGS += -I$(ERTS_INCLUDE_DIR) -I$(FINE_INCLUDE_DIR)
+CXXFLAGS ?= -O2
+CXXFLAGS += -std=c++17 -fPIC -fvisibility=hidden -Wall -Wextra -Wno-unused-parameter
+CPPFLAGS += -I$(ERTS_INCLUDE_DIR) -I$(FINE_INCLUDE_DIR) -I$(ORT_INCLUDE_DIR)
 
-ifdef DEBUG
-  CPPFLAGS += -g
+ifneq (,$(findstring darwin,$(ORT_MACHINE)))
+  LDFLAGS += -shared -undefined dynamic_lookup -flat_namespace
+  ORT_LIB_NAME := libonnxruntime.dylib
 else
-  CPPFLAGS += -O3
+  # libstdc++ goes into the NIF, so it loads on targets that have none.
+  LDFLAGS += -shared -static-libstdc++ -static-libgcc -ldl
+  ORT_LIB_NAME := libonnxruntime.so
 endif
 
-ifndef TARGET_ABI
-  TARGET_ABI := $(shell uname -s | tr '[:upper:]' '[:lower:]')
-endif
-
-ifeq ($(TARGET_ABI),darwin)
-  CPPFLAGS += -undefined dynamic_lookup -flat_namespace
-  LDFLAGS += -Wl,-rpath,@loader_path
-  ORT_LIB_PATTERN := libonnxruntime*.dylib*
-else ifeq ($(OS),Windows_NT)
-  NIF_PATH := $(PRIV_DIR)/$(NIF_NAME).dll
-  ORT_LIB_PATTERN := onnxruntime.dll
-else
-  LDFLAGS += -Wl,-rpath,'$$ORIGIN'
-  ORT_LIB_PATTERN := libonnxruntime*.so*
-endif
-
-ifeq ($(strip $(ORT_INCLUDE_DIR)),)
-  ORT_ROOT := $(VENDOR_DIR)/$(ONNXRUNTIME_VERSION)/$(ORT_TARGET)
-  ORT_INCLUDE_DIR := $(ORT_ROOT)/include
-  ORT_LIB_DIR := $(ORT_ROOT)/lib
-endif
-
-CPPFLAGS += -I$(ORT_INCLUDE_DIR)
-LDFLAGS += -L$(ORT_LIB_DIR) -lonnxruntime
-
+ORT_LIB_PATH := $(PRIV_DIR)/$(ORT_LIB_NAME)
 SOURCES := $(wildcard $(C_SRC)/*.cpp)
 
-.PHONY: all clean fetch_onnxruntime
+ifeq ($(BODGE_ONNX_NO_LIBRARY),1)
+  ORT_LIB_PATH :=
+endif
 
-all: fetch_onnxruntime $(NIF_PATH)
+.PHONY: all clean
+
+all: $(NIF_PATH) $(ORT_LIB_PATH)
 	@ echo > /dev/null
 
-fetch_onnxruntime:
-	@if [ ! -f "$(ORT_INCLUDE_DIR)/onnxruntime_cxx_api.h" ]; then \
-		scripts/fetch_onnxruntime.sh "$(ONNXRUNTIME_VERSION)" "$(VENDOR_DIR)" "$(ORT_TARGET)"; \
-	fi
-
-$(NIF_PATH): $(SOURCES)
+$(NIF_PATH): $(SOURCES) Makefile
 	@ mkdir -p $(PRIV_DIR)
-	$(CXX) $(CPPFLAGS) $(SOURCES) $(LDFLAGS) -o $(NIF_PATH)
-	@ for lib in $(ORT_LIB_DIR)/$(ORT_LIB_PATTERN); do \
-		if [ -f "$$lib" ]; then cp "$$lib" $(PRIV_DIR)/; fi; \
-	done
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(SOURCES) $(LDFLAGS) -o $(NIF_PATH)
+
+ifneq ($(strip $(ORT_LIB_DIR)),)
+$(ORT_LIB_PATH):
+	@ mkdir -p $(PRIV_DIR)
+	cp -L $(ORT_LIB_DIR)/$(ORT_LIB_NAME) $(ORT_LIB_PATH)
+	@ if [ -f $(ORT_LIB_DIR)/libonnxruntime_providers_shared.so ]; then \
+		cp -L $(ORT_LIB_DIR)/libonnxruntime_providers_shared.so $(PRIV_DIR)/; \
+	fi
+else
+$(ORT_LIB_PATH):
+	@ mkdir -p $(PRIV_DIR)
+	@ scripts/fetch_onnxruntime.sh "$(ONNXRUNTIME_VERSION)" "$(ORT_MACHINE)" "$(PRIV_DIR)"
+endif
 
 clean:
-	$(RM) -r $(PRIV_DIR)/*.so $(PRIV_DIR)/*.dll $(PRIV_DIR)/*.dylib $(PRIV_DIR)/libonnxruntime*
+	$(RM) $(NIF_PATH) $(PRIV_DIR)/libonnxruntime*

@@ -1,75 +1,80 @@
-# OnnxRuntime
+# BodgeOnnx
 
-Elixir bindings for [Microsoft ONNX Runtime](https://github.com/microsoft/onnxruntime),
-built with [Fine](https://github.com/elixir-nx/fine), `elixir_make`, and `Nx`.
+Runs ONNX models with [ONNX Runtime](https://onnxruntime.ai) on `Nx` tensors,
+with precompiled builds that work on Nerves.
 
-The public API follows the shape of `elixir-nx/ortex`:
-
-```elixir
-model = OnnxRuntime.load("./model.onnx")
-{output} = OnnxRuntime.run(model, Nx.broadcast(0.0, {1, 3, 224, 224}))
-```
-
-Inspecting a model shows its ONNX inputs and outputs:
+A fork of [onnxruntime-elixir](https://github.com/fishtreesugar/onnxruntime-elixir).
 
 ```elixir
-#OnnxRuntime.Model<
-  inputs: [{"input", "Float32", [nil, 3, 224, 224]}]
-  outputs: [{"output", "Float32", [nil, 1000]}]
->
+model = BodgeOnnx.load("model.onnx")
+{output} = BodgeOnnx.run(model, Nx.broadcast(0.0, {1, 3, 224, 224}))
 ```
+
+Inputs and outputs can also go by name:
+
+```elixir
+%{"logits" => logits} = BodgeOnnx.run(model, %{"pixel_values" => image})
+```
+
+`BodgeOnnx.load/2` takes the ONNX Runtime session options, such as execution
+providers and thread counts. `BodgeOnnx.Serving` runs a model in an
+`Nx.Serving`.
 
 ## Installation
 
 ```elixir
 def deps do
   [
-    {:onnxruntime, "~> 0.1.0"}
+    {:bodge_onnx, "~> 0.1.0"}
   ]
 end
 ```
 
-Until precompiled artifacts are published, local compilation requires a C++17
-compiler and either:
+## Targets
 
-  * network access during `mix compile`, so `scripts/fetch_onnxruntime.sh` can
-    download the ONNX Runtime CPU archive; or
-  * `ORT_INCLUDE_DIR` and `ORT_LIB_DIR` pointing at an existing ONNX Runtime
-    distribution.
+| Target | NIF | ONNX Runtime library |
+|---|---|---|
+| Linux x86_64 (glibc) | precompiled | included |
+| Linux aarch64 (glibc), which covers the 64-bit Nerves systems | precompiled | included |
+| macOS on Apple silicon | precompiled | included |
+| Everything else, such as `riscv64` and `x86_64` Nerves (musl) | built from source | bring your own |
 
-The default ONNX Runtime version is `1.30.0`. Override it with:
+On a target in the last row the package compiles, but `BodgeOnnx.load/2` raises
+until you name a library:
 
-```shell
-ONNXRUNTIME_VERSION=1.30.0 mix compile
+```elixir
+config :bodge_onnx, library: "/path/to/libonnxruntime.so"
 ```
 
-## Precompilation
+`scripts/build_onnxruntime.sh` in the repository cross-compiles one with a
+Nerves toolchain.
 
-This project is configured for `elixir_make` precompiled NIF artifacts through
-`CCPrecompiler`.
+## Using another ONNX Runtime
 
-For a release build:
+The NIF opens the library at run time and is not linked against it. The same
+setting therefore selects a build with other execution providers, such as one
+from a chip vendor. It must be ONNX Runtime 1.32 or newer, because the NIF asks
+for that version of the API. To use an older one, build the NIF against its
+headers with `BODGE_ONNX_BUILD=1` and `ORT_INCLUDE_DIR`.
 
-```shell
-MIX_ENV=prod mix elixir_make.precompile
-MIX_ENV=prod mix elixir_make.checksum --all --ignore-unavailable
-```
+See `BodgeOnnx.Library`.
 
-The precompiled archive includes the NIF and `libonnxruntime` runtime library
-from `priv/`.
+## Telemetry
 
-The default precompile targets follow the official ONNX Runtime CPU archives for
-version `1.30.0`: macOS arm64, Linux x64, and Linux aarch64. macOS x86_64 is
-not enabled by default because ONNX Runtime v1.30.0 does not publish an
-`onnxruntime-osx-x86_64` archive.
+Microsoft's builds of ONNX Runtime 1.32, which the precompiled packages
+include, send usage events to Microsoft and create a persistent device
+identifier by default. BodgeOnnx turns that off before it loads the library.
+Allow it with `config :bodge_onnx, telemetry: true`.
 
+## Releasing
 
-Set `ONNXRUNTIME_ELIXIR_GITHUB_URL` or `ONNXRUNTIME_PRECOMPILE_URL` before
-publishing if your release artifacts live somewhere other than the default
-GitHub repository URL.
+1. Set the version in `mix.exs`, add it to `CHANGELOG.md`, commit, and push a
+   `v<version>` tag. The `precompile` workflow uploads the builds to a GitHub
+   release.
+2. Run `mix elixir_make.checksum --all` to write `checksum.exs`.
+3. Run `mix hex.publish`. Without `checksum.exs` in the package, every user
+   compiles from source.
 
-## Scope
+## License
 
-The first implementation supports CPU execution and common tensor dtypes:
-`f32`, `f64`, signed/unsigned integer tensors, and `bool`. Additional execution
-providers can be added in the NIF by appending provider-specific session options.
+MIT, as upstream. ONNX Runtime is MIT licensed by Microsoft.

@@ -7,9 +7,11 @@
 /priv/*.dll
 /priv/*.dylib
 /priv/libonnxruntime*
-/vendor/onnxruntime/
+/vendor/
 /checksum-*.exs
 /.elixir_ls/
 .DS_Store
 /cache/
 /models/resnet50.onnx
+/checksum.exs
+/tmp/

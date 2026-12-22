@@ -5,16 +5,20 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   test:
-    name: OTP ${{ matrix.otp }} / Elixir ${{ matrix.elixir }}
-    runs-on: ubuntu-latest
+    name: OTP ${{ matrix.otp }} / Elixir ${{ matrix.elixir }} / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
     env:
       MIX_ENV: test
     strategy:
       fail-fast: false
       matrix:
-        otp: ["27", "28"]
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+        otp: ["28"]
         elixir: ["1.19"]
     steps:
       - uses: actions/checkout@v4
@@ -24,4 +28,5 @@ jobs:
           elixir-version: ${{ matrix.elixir }}
       - run: mix deps.get
       - run: mix format --check-formatted
+      - run: mix compile --warnings-as-errors
       - run: mix test
