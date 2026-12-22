@@ -42,14 +42,40 @@ defmodule BodgeOnnx.MixProject do
   defp elixirc_paths(:test), do: ["lib", "test/support"]
   defp elixirc_paths(_env), do: ["lib"]
 
-  # A checkout has no checksum.exs, so it has no precompiled build to fetch.
+  # Only the Hex package uses the precompiled builds: a checkout builds, also
+  # when it has the checksum.exs of a release in the making.
+  # The precompiled builds hold the CPU library, so any other one is a build.
   defp force_build? do
     System.get_env("BODGE_ONNX_BUILD") in ["1", "true"] or
-      not File.exists?(Path.join(__DIR__, "checksum.exs"))
+      Application.get_env(:bodge_onnx, :onnxruntime, :cpu) != :cpu or
+      not File.exists?(Path.join(__DIR__, "checksum.exs")) or
+      File.exists?(Path.join(__DIR__, ".git"))
   end
 
   defp make_env do
-    %{"FINE_INCLUDE_DIR" => Fine.include_dir()}
+    Map.put(onnxruntime_env(), "FINE_INCLUDE_DIR", Fine.include_dir())
+  end
+
+  # `config :bodge_onnx, :onnxruntime` picks the ONNX Runtime library to put
+  # in priv. See the README.
+  defp onnxruntime_env do
+    case Application.get_env(:bodge_onnx, :onnxruntime, :cpu) do
+      variant when variant in [:cpu, :cuda12, :cuda13, :none] ->
+        %{"ORT_VARIANT" => Atom.to_string(variant)}
+
+      {:path, dir} when is_binary(dir) ->
+        %{"ORT_VARIANT" => "path", "ORT_LIB_DIR" => Path.expand(dir)}
+
+      {:url, url, sha256} when is_binary(url) and is_binary(sha256) ->
+        %{"ORT_VARIANT" => "url", "ORT_URL" => url, "ORT_SHA256" => String.downcase(sha256)}
+
+      other ->
+        Mix.raise("""
+        invalid `config :bodge_onnx, :onnxruntime`: #{inspect(other)}
+
+        Expected :cpu, :cuda12, :cuda13, :none, {:path, dir} or {:url, url, sha256}.
+        """)
+    end
   end
 
   # The targets that have a precompiled build. Each archive holds the NIF and

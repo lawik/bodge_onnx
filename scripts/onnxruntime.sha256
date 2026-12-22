@@ -1,3 +1,5 @@
 bb169b7e374731730d2ae406fb39de7be4b315f413a9132efe896261c31bb503  onnxruntime-linux-x64-1.32.0.tgz
 81a46251dd90da4122f4b9ceb4433f836fbc79ee1eddffca7c09033af81a1939  onnxruntime-linux-aarch64-1.32.0.tgz
 8ddca23f532b9d4fbb279ba9b08dab6c0ac94fdc9aec2eb44a1db7049216c043  onnxruntime-osx-arm64-1.32.0.tgz
+78d4893569fb3a9ed61cb860a89241133c33e09b08d25043a1b6e72bd918099b  onnxruntime-linux-x64-gpu_cuda12-1.32.0.tgz
+f7f4bdaa2db5edd0652e9c205f2cba18317f74af3bf2fdeefa34b5af160f10f0  onnxruntime-linux-x64-gpu_cuda13-1.32.0.tgz

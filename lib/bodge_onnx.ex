@@ -26,6 +26,8 @@ defmodule BodgeOnnx do
   An execution provider: a name, or a name with the provider's options.
 
   `:cpu` is the default provider and is always available as the last resort.
+  `"CUDA"` and `"TensorRT"` need a GPU build of ONNX Runtime: see
+  "Choosing the ONNX Runtime library" in the README.
   Any other name goes to ONNX Runtime as it is, such as `"XNNPACK"` or the
   name of a provider from `register_provider_library/2`.
   """

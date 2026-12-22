@@ -47,9 +47,45 @@ config :bodge_onnx, library: "/path/to/libonnxruntime.so"
 ```
 
 `scripts/build_onnxruntime.sh` in the repository cross-compiles one with a
-Nerves toolchain.
+Nerves toolchain. Its archive works with `onnxruntime: {:url, url, sha256}`.
 
-## Using another ONNX Runtime
+## Choosing the ONNX Runtime library
+
+By default the package comes with Microsoft's CPU build. To get another one at
+compile time, set this in the configuration of your project:
+
+```elixir
+# Microsoft's GPU build for x86_64 Linux, with the CUDA and TensorRT providers.
+config :bodge_onnx, onnxruntime: :cuda12   # or :cuda13
+
+# Any archive that has a libonnxruntime.so in it, checked against its SHA-256.
+config :bodge_onnx, onnxruntime: {:url, "https://example.com/onnxruntime.tgz", "3f2a..."}
+
+# A directory that has the library, or a lib directory with it.
+config :bodge_onnx, onnxruntime: {:path, "/opt/onnxruntime"}
+
+# No library: name one at run time, as described below.
+config :bodge_onnx, onnxruntime: :none
+```
+
+Then run `mix deps.compile bodge_onnx --force`. Any value but the default
+compiles the NIF on your machine, which needs a C++17 compiler and takes a few
+seconds. The library and the provider libraries next to it are copied to the
+`priv` directory of `:bodge_onnx`, so they are part of a release.
+
+With a GPU build, name the provider when you load a model:
+
+```elixir
+model = BodgeOnnx.load("model.onnx", execution_providers: ["CUDA", :cpu])
+model = BodgeOnnx.load("model.onnx", execution_providers: [{"CUDA", %{"device_id" => "1"}}])
+```
+
+The GPU builds do not include CUDA, cuDNN or TensorRT. Those have to be
+installed where the dynamic linker finds them, in the versions that the
+[ONNX Runtime documentation](https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html)
+lists. The CUDA provider library is about 640 MB.
+
+## Using another ONNX Runtime at run time
 
 The NIF opens the library at run time and is not linked against it. The same
 setting therefore selects a build with other execution providers, such as one

@@ -320,6 +320,22 @@ static void append_provider(Runtime &rt, Ort::SessionOptions &options,
     provider_options[key] = value;
   }
 
+  // ONNX Runtime does not take these two by name.
+  if (name == "CUDA" || name == "cuda" || name == "CUDAExecutionProvider") {
+    Ort::CUDAProviderOptions cuda;
+    cuda.Update(provider_options);
+    options.AppendExecutionProvider_CUDA_V2(*cuda);
+    return;
+  }
+
+  if (name == "TensorRT" || name == "tensorrt" ||
+      name == "TensorrtExecutionProvider") {
+    Ort::TensorRTProviderOptions tensorrt;
+    tensorrt.Update(provider_options);
+    options.AppendExecutionProvider_TensorRT_V2(*tensorrt);
+    return;
+  }
+
   // A provider from a registered plugin library is selected by its devices.
   std::vector<Ort::ConstEpDevice> devices;
 

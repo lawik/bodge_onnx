@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Adds `config :bodge_onnx, :onnxruntime` to pick the ONNX Runtime library at
+  compile time: Microsoft's CUDA builds, an archive by URL, a directory, or
+  none.
+- Registers the CUDA and TensorRT execution providers by name.
+- A checkout always builds from source, also when it has a `checksum.exs`.
+
 ## 0.1.0
 
 First release, forked from onnxruntime-elixir 0.1.0.

@@ -7,8 +7,9 @@ defmodule BodgeOnnx.Library do
 
     * `config :bodge_onnx, library: "/path/to/libonnxruntime.so"`
     * the `BODGE_ONNX_LIBRARY` environment variable
-    * the library in the `priv` directory of `:bodge_onnx`, which the
-      precompiled builds include and a build from source downloads
+    * the library in the `priv` directory of `:bodge_onnx`. The precompiled
+      builds include Microsoft's CPU build. `config :bodge_onnx, :onnxruntime`
+      puts another one there at compile time: see the README.
 
   This lets one build of the NIF run against another ONNX Runtime: a build
   with a GPU or NPU execution provider, a vendor's build, or the one that the

@@ -1,12 +1,12 @@
 # Builds the NIF and puts the ONNX Runtime library it loads next to it.
 #
 # The NIF needs only the ONNX Runtime headers, which are in c_src/onnxruntime.
-# It opens the library at run time, so the two are independent:
+# It opens the library at run time, so the two are independent. mix.exs picks
+# the library from `config :bodge_onnx, :onnxruntime` and passes it on as
+# ORT_VARIANT, ORT_URL, ORT_SHA256 and ORT_LIB_DIR: see
+# scripts/fetch_onnxruntime.sh.
 #
-#   ORT_INCLUDE_DIR      headers to build against instead of the bundled ones
-#   ORT_LIB_DIR          directory to copy libonnxruntime from instead of
-#                        downloading it
-#   BODGE_ONNX_NO_LIBRARY=1   put no library in priv (set :library at run time)
+#   ORT_INCLUDE_DIR   headers to build against instead of the bundled ones
 
 PRIV_DIR := $(MIX_APP_PATH)/priv
 NIF_PATH := $(PRIV_DIR)/bodge_onnx.so
@@ -28,34 +28,26 @@ else
   ORT_LIB_NAME := libonnxruntime.so
 endif
 
-ORT_LIB_PATH := $(PRIV_DIR)/$(ORT_LIB_NAME)
 SOURCES := $(wildcard $(C_SRC)/*.cpp)
 
-ifeq ($(BODGE_ONNX_NO_LIBRARY),1)
-  ORT_LIB_PATH :=
+ifneq ($(strip $(ORT_LIB_DIR)),)
+  ORT_VARIANT ?= path
 endif
 
-.PHONY: all clean
+export ORT_VARIANT ORT_URL ORT_SHA256 ORT_LIB_DIR
 
-all: $(NIF_PATH) $(ORT_LIB_PATH)
+.PHONY: all clean onnxruntime
+
+all: $(NIF_PATH) onnxruntime
 	@ echo > /dev/null
 
 $(NIF_PATH): $(SOURCES) Makefile
 	@ mkdir -p $(PRIV_DIR)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(SOURCES) $(LDFLAGS) -o $(NIF_PATH)
 
-ifneq ($(strip $(ORT_LIB_DIR)),)
-$(ORT_LIB_PATH):
-	@ mkdir -p $(PRIV_DIR)
-	cp -L $(ORT_LIB_DIR)/$(ORT_LIB_NAME) $(ORT_LIB_PATH)
-	@ if [ -f $(ORT_LIB_DIR)/libonnxruntime_providers_shared.so ]; then \
-		cp -L $(ORT_LIB_DIR)/libonnxruntime_providers_shared.so $(PRIV_DIR)/; \
-	fi
-else
-$(ORT_LIB_PATH):
-	@ mkdir -p $(PRIV_DIR)
+# The script does nothing when the library in priv is the one asked for.
+onnxruntime:
 	@ scripts/fetch_onnxruntime.sh "$(ONNXRUNTIME_VERSION)" "$(ORT_MACHINE)" "$(PRIV_DIR)"
-endif
 
 clean:
-	$(RM) $(NIF_PATH) $(PRIV_DIR)/libonnxruntime*
+	$(RM) $(NIF_PATH) $(PRIV_DIR)/libonnxruntime* $(PRIV_DIR)/.onnxruntime
