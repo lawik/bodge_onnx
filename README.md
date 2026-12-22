@@ -25,7 +25,7 @@ providers and thread counts. `BodgeOnnx.Serving` runs a model in an
 ```elixir
 def deps do
   [
-    {:bodge_onnx, "~> 0.1.0"}
+    {:bodge_onnx, "~> 0.2.0"}
   ]
 end
 ```

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - Adds `config :bodge_onnx, :onnxruntime` to pick the ONNX Runtime library at
   compile time: Microsoft's CUDA builds, an archive by URL, a directory, or

@@ -2,7 +2,7 @@ defmodule BodgeOnnx.MixProject do
   use Mix.Project
 
   @app :bodge_onnx
-  @version "0.1.0"
+  @version "0.2.0"
   @source_url "https://github.com/lawik/bodge_onnx"
 
   def project do
