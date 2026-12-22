@@ -13,7 +13,7 @@ defmodule BodgeOnnx.Library do
   This lets one build of the NIF run against another ONNX Runtime: a build
   with a GPU or NPU execution provider, a vendor's build, or the one that the
   system packages. The library must be at least as new as the headers the NIF
-  was built with (ONNX Runtime #{File.read!(Path.join(__DIR__, "../../c_src/onnxruntime/VERSION")) |> String.trim()} for the precompiled builds).
+  was built with (ONNX Runtime #{File.read!(Path.join(__DIR__, "../../c_src/onnxruntime/ONNXRUNTIME_VERSION.txt")) |> String.trim()} for the precompiled builds).
 
   Only one library can be loaded in a VM, and it stays loaded.
 
@@ -27,7 +27,7 @@ defmodule BodgeOnnx.Library do
       config :bodge_onnx, telemetry: true
   """
 
-  @external_resource Path.join(__DIR__, "../../c_src/onnxruntime/VERSION")
+  @external_resource Path.join(__DIR__, "../../c_src/onnxruntime/ONNXRUNTIME_VERSION.txt")
   @key {__MODULE__, :version}
 
   @doc """
