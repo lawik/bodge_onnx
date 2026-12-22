@@ -4,6 +4,15 @@ on:
   push:
     tags:
       - "v*"
+  # Builds again for a tag that exists and adds the files to its release.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The release tag to build, such as v0.1.0"
+        required: true
+      os:
+        description: "The runners to build on, as a JSON list"
+        default: '["ubuntu-22.04", "macos-15"]'
 
 permissions:
   contents: write
@@ -18,12 +27,14 @@ jobs:
       fail-fast: false
       matrix:
         # The oldest Ubuntu runner, for the oldest glibc requirement.
-        os: [ubuntu-22.04, macos-14]
+        os: ${{ fromJSON(inputs.os || '["ubuntu-22.04", "macos-15"]') }}
         # NIF version 2.17, which later releases also load.
         otp: ["28"]
         elixir: ["1.19"]
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - uses: erlef/setup-beam@v1
         with:
           otp-version: ${{ matrix.otp }}
@@ -40,5 +51,6 @@ jobs:
           ELIXIR_MAKE_CACHE_DIR: ${{ github.workspace }}/cache
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
           files: cache/*.tar.gz
-          prerelease: ${{ contains(github.ref_name, '-rc') }}
+          prerelease: ${{ contains(inputs.tag || github.ref_name, '-rc') }}
